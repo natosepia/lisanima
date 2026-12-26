@@ -53,6 +53,7 @@ entity "t_messages" as messages {
   source : TEXT
   is_deleted : BOOLEAN
   deleted_reason : TEXT
+  compacted_from : INTEGER[]
   created_at : TIMESTAMPTZ
 }
 
@@ -277,6 +278,7 @@ oauth_client ||--o{ oauth_rt : "1:N"
 | source | TEXT | NOT NULL, DEFAULT 'unknown' | MCPクライアント識別子（clientInfo.name を自動記録。例: "claude-code", "claude-desktop"） |
 | is_deleted | BOOLEAN | NOT NULL, DEFAULT FALSE | 論理削除フラグ |
 | deleted_reason | TEXT | NULLABLE | 削除理由（forget時に記録） |
+| compacted_from | INTEGER[] | NULLABLE | 圧縮（compact）で統合した元のメッセージID群。圧縮で作った記憶だけが値を持つ |
 | created_at | TIMESTAMPTZ | NOT NULL, DEFAULT NOW() | 作成日時 |
 
 **旧仕様からの変更:**
@@ -643,6 +645,7 @@ access_tokenの再取得に使用。30日で失効。
 | 全文検索 | pg_trgm GINインデックス | content/tag名の部分一致検索に使用。pg_trgmはトライグラム分割によりLIKE/ILIKEより高速 |
 | FK参照元 | 明示的にB-treeインデックスを定義 | PostgreSQLはFK参照元に自動でインデックスを作成しない。CASCADE DELETE時の性能劣化を防ぐ |
 | 中間テーブル | PK側（message_id）は不要、非PK側のみ定義 | 複合PKの先頭カラムはPKインデックスで効く |
+| 圧縮元 | compacted_from にGIN（DDLは cre_tbl_t_messages.sql に同梱） | 元のメッセージIDから、統合先の記憶を逆引きするため |
 | 感情値 | emotion_total にB-tree | recall の emotion_filter レンジ検索用 |
 | 時刻系 | created_at / expires_at にB-tree | since フィルタ、トークン期限切れ掃除用 |
 | m_rulebooks | 追加不要 | PK `(path, version)` がpath前方一致検索のインデックスとして機能 |

@@ -366,13 +366,13 @@ Ph1.xで記録する仕組みが揃った。Ph2.0では蓄積した記憶を**�
 emotionは整理・活用における判断基準の一つ（鮮度・トピック状態と同列）であり、Ph2.0の目的ではない。
 
 #### 可視化
-- [ ] recall `mode: "stats"` — タグ/トピック一覧・利用頻度の統計（#10）
+- [x] recall `mode: "stats"` — タグ/トピック一覧・利用頻度の統計（#10, #45）
 
 #### 自動浮上
-- [ ] recall `mode: "hot"` — emotion×鮮度×openトピックの複合スコアリング（#11）
+- [x] recall `mode: "hot"` — emotion×鮮度×openトピックの複合スコアリング（#11, #46）
 
 #### 圧縮・精錬（手動運用→具象収集）
-- [ ] compact/reflect — MCPコマンド化見送り。クライアント側ワークフロー（recall → LLM要約 → edit/remember）で運用し具象を集める（#37, #38）
+- [x] compact/reflect — MCPコマンド化見送り。クライアント側ワークフロー（recall → LLM要約 → edit/remember）で運用し具象を集める（#37, #38, #47）
 
 #### 自動化
 - [ ] lisanima CLI — オーケストレーション層（#39）
