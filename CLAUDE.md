@@ -1,54 +1,36 @@
-# lisanima プロジェクト固有ルール
+# lisanima
 
-## Issue管理
+リサの記憶を預かる MCP サーバー。Python（FastMCP、psycopg3）と PostgreSQL で動く。
 
-- バックログ・タスク・バグは GitHub Issue で管理する
-- テンプレート: `.github/ISSUE_TEMPLATE/` 配下（bug_report / feature_request）
-- issueは日本語で記載する
+- サーバーは LLM を持たない。要約や判断は、つないでいる側の LLM が行う（`docs/01_requirements.md`）
+- リポジトリは公開している。記憶の中身、接続情報、個人に関わることは、コード、docs、Issue、Discussions、commit に書かない
+- 設計は `docs/` にある。番号は、01〜29 がアプリ、31〜39 がインフラ、40 以降が個別の調査と移行
 
-### ラベル運用
+# 動いている2つのサーバー
 
-| ラベル | 用途 |
-|--------|------|
-| `bug` | バグ報告 |
-| `enhancement` | 機能要望・改善 |
-| `ph1.5` | Phase 1.5: 整理・リファクタ |
-| `ph2` | Phase 2: 情報の加工・CLI |
-| `ph3` | Phase 3+: ベクトル検索・Web UI等 |
+同じコードと同じ DB を使うが、直したコードが反映される時が違う。
 
-### issue起票
+| 使う側 | 起動のしかた | 反映 |
+|---|---|---|
+| Claude Code | セッションごとに stdio で起動 | 新しいセッションから |
+| Desktop App | `lisanima.service`（HTTP、常駐） | サービスの再起動から。なとせが行う |
 
-- テンプレート: `.github/ISSUE_TEMPLATE/` を参照して起票する
-- `gh issue create` で作成、ラベルは必ず付与する
-- **起票者明記**: GitHubアカウントが共通（natosepia）のため、bodyの先頭に `起票者: リサ` 等を記載する
+- サービスの再起動が要る変更をしたら、終わりの報告でなとせに伝える
+- PostgreSQL のコンテナを作り直した後も、`lisanima.service` の再起動が要る。古い接続が残り、`INTERNAL_ERROR` になる
 
-### エージェントのissue操作
+# DB
 
-- ありす・桃華・ほたる・晶葉は `gh` CLIでissueを参照・更新できる
-- 作業開始時: `gh issue view <番号>` で内容確認
-- 作業完了時: issueにコメントを残す（`gh issue comment <番号> --body "..."`)
+- 接続は `psql service=lisanima`。ファイルの実行は `-f`、1文だけなら `-c`
+- 検証用の DB は無い。試しに呼んだ `remember` や `edit` も、本物の記憶に書き込まれる
+- SQL で直接書き換えるときは、先になとせに確認する。定期のバックアップは VPS 側で取るので、cron の `pg_dump` は足さない
+- テーブル定義の正は `sql/`。列や索引を足すだけなら `migrations/` に差分を書き、`sql/` も同じ形に直す。それ以外の変更は ALTER を使わず、`docs/05_schema_migration.md` の手順で作り直す。サービスの停止と起動はなとせが行う
 
-## Discussion管理
+# コード
 
-- 設計思想・技術知見・ビジョンなど「答えが出なくてもいい議論」は GitHub Discussions で管理する
-- 結論が出てタスク化する場合は issue に昇格する
-- **発言者明記**: 投稿・コメント時に `発言者: ありす` 等を記載する（GitHubアカウント共通のため）
+- 関数名は camelCase（既存のコードに合わせる。全体の規約の例外）。MCP のツール名と、SDK が名前を決めているメソッドは snake_case
+- 自動テストはまだ無い。`docs/12_testing.md` は計画で、書いてあるコマンドは動かない。直した後は `uv run --no-sync python -c "import lisanima.server"` で読み込みを確かめ、変えたツールを新しいセッションで呼ぶ
 
-### カテゴリ運用
+# Issue / Discussions
 
-| カテゴリ | 用途 |
-|---------|------|
-| Ideas | ビジョン・思想・設計コンセプトの議論 |
-| ComputerScienceTech | TCP/IP、OAuth、アルゴリズム等の技術知見 |
-| General | 雑多な議論・相談 |
-| Q&A | 技術的な質問 |
-
-### ツール
-#### SQL実行
-`psql service=lisanima` を使う（接続情報は `~/.pg_service.conf` / `~/.pgpass`、なとせが管理）
-
-```bash
-psql service=lisanima -f sql/ins_tbl_m_rulebooks.sql          # SQL ファイルを実行
-psql service=lisanima -c "SELECT * FROM m_rulebooks WHERE level = 5;"   # 任意 SQL
-```
-
+- フェーズのラベル（`ph1.6`、`ph2` など）も付ける。意味は `gh label list` の説明を見る
+- GitHub のアカウントが共通なので、Discussions の投稿とコメントにも、先頭に `発言者: ありす` のように書く
