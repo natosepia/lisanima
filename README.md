@@ -19,39 +19,41 @@ Like the movie *Avatar*, where consciousness transfers between bodies, **lisanim
 ## Architecture
 
 ```
-LLM Client (Claude Code / Gemini CLI / ...)
-    │
-    │  MCP Protocol (stdio)
-    ▼
-lisanima MCP Server (Python)
-    │
-    ├── remember()   Save a memory
-    ├── recall()     Search memories
-    ├── forget()     Soft-delete a memory
-    └── reflect()    Retrieve emotionally significant memories
-    │
-    ▼
-PostgreSQL (lisanima DB)
-    ├── sessions       Session tracking
-    ├── messages       Per-utterance records with emotion vectors
-    ├── tags           Associative memory tags
-    └── message_tags   Many-to-many relations
+Claude Code ── stdio ──┐        ┌── Streamable HTTP + OAuth 2.1 ── Claude Desktop
+                       ▼        ▼
+              lisanima MCP Server (Python)
+                       │
+                       ├── remember()      Save a memory
+                       ├── recall()        Search memories (mode: default / hot / stats)
+                       ├── edit()          Partially update a memory
+                       ├── forget()        Soft-delete a memory
+                       ├── organize()      Manage tags on memories
+                       ├── topic_manage()  Create, close and update topics
+                       └── rulebook()      Manage versioned rules and protocols
+                       │
+                       ▼
+              PostgreSQL
+                       ├── t_sessions    Session tracking
+                       ├── t_messages    Per-utterance records with emotion values
+                       ├── t_tags        Associative memory tags
+                       ├── t_topics      Discussion topics
+                       └── ...           Relations, roles, rulebooks, OAuth
 ```
+
+See [docs/02_architecture.md](docs/02_architecture.md) and [docs/03_mcp_interface.md](docs/03_mcp_interface.md) for details (in Japanese).
 
 ## Emotion Vector
 
-Each memory carries a 4-byte emotion vector encoding joy, anger, sorrow, and fun — inspired by how humans remember emotionally charged experiences more vividly.
+Each memory carries four emotion values — joy, anger, sorrow, and fun, each from 0 to 255 — inspired by how humans remember emotionally charged experiences more vividly.
 
-```
-Bit layout: [joy: 8bit][anger: 8bit][sorrow: 8bit][fun: 8bit]
+| joy | anger | sorrow | fun | Meaning |
+|-----|-------|--------|-----|---------|
+| 255 | 0 | 0 | 255 | Pure joy & fun (a successful deployment) |
+| 0 | 255 | 0 | 0 | Pure anger (a production incident) |
+| 0 | 0 | 192 | 0 | Deep sorrow (a debugging nightmare) |
+| 0 | 0 | 0 | 0 | Neutral (factual record) |
 
-0xFF0000FF  →  Pure joy & fun (a successful deployment)
-0x00FF0000  →  Pure anger (a production incident)
-0x0000C000  →  Deep sorrow (a debugging nightmare)
-0x00000000  →  Neutral (factual record)
-```
-
-Memories with higher emotional intensity are prioritized during reflection, mirroring how painful or joyful experiences persist longer in human memory.
+`recall(mode="hot")` scores memories by emotional intensity (half of the score), open topics, and recency — mirroring how painful or joyful experiences persist longer in human memory.
 
 ## Tech Stack
 
@@ -72,27 +74,34 @@ lisanima/
 ├── src/lisanima/      Source code
 │   ├── server.py      MCP server entrypoint
 │   ├── db.py          Database connection pool
+│   ├── auth/          OAuth 2.1 and PIN authentication
 │   ├── repositories/  Data access layer
-│   └── tools/         MCP tool implementations
-├── scripts/           Migration utilities
+│   └── interface/     MCP tool implementations
 ├── sql/               DDL scripts
-└── tests/
+├── migrations/        Applied schema changes
+├── scripts/           Security audit script
+└── utils/             Rulebook conversion utility
 ```
 
 ## Roadmap
 
-### Phase 1 — MVP
-- [x] Vision & tech stack selection
-- [ ] Database schema (sessions, messages, tags)
-- [ ] MCP server with `remember` and `recall`
-- [ ] Claude Code integration
-
-### Phase 2 — Extended
-- [ ] `forget` and `reflect` tools
+### Phase 1 — Record, organize, recall
+- [x] Database schema
+- [x] MCP server with `remember`, `recall`, `edit`, `forget`, `organize`, `topic_manage`, `rulebook`
+- [x] Claude Code integration (stdio)
+- [x] Claude Desktop integration (Streamable HTTP + OAuth 2.1)
 - [ ] Markdown-to-DB migration
-- [ ] Automated memory consolidation via Hooks
 
-### Phase 3 — LLM Independence
+### Phase 2 — Put memories to use
+- [x] `recall` modes: `stats` and `hot`
+- [x] Compaction and reflection workflow, run by the client-side LLM
+- [ ] lisanima CLI and automation via cron / Hooks
+
+### Phase 3 — Semantic recall
+- [ ] Semantic search with embeddings (pgvector)
+- [ ] Web UI
+
+### Phase 4 — LLM independence
 - [ ] Rule sync across CLAUDE.md / GEMINI.md
 - [ ] Gemini CLI support
 - [ ] Personality profile management in DB
@@ -109,4 +118,4 @@ Just as humans develop individuality through lived experience, lisanima is the m
 
 ## License
 
-Private repository. All rights reserved.
+[MIT License](LICENSE)
