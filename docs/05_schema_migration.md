@@ -6,31 +6,39 @@ lisanimaのDBスキーマを安全に変更するための戦略・運用ルー�
 
 - **対象**: DDLスキーマの変更（テーブル追加・カラム変更・制約変更など）
 - **非対象**: データ移行（Markdown→DB等）は [90_markdown_migration.md](90_markdown_migration.md) を参照
-- **DDLのSSOT**: [04_schema.md](04_schema.md) セクション7が「現在のあるべきDDL」。本ドキュメントはそれを「どう安全に適用するか」の戦略を定義する
+- **DDLのSSOT**: `sql/` 配下のファイルが「現在のあるべきDDL」（一覧は [04_schema.md](04_schema.md) セクション7）。本ドキュメントはそれを「どう安全に適用するか」の戦略を定義する
 
-## 2. 基本方針: DROP & CREATE
+## 2. 基本方針: 理想形のDDLを保つ
 
-ALTERによる差分適用を廃止し、常に**理想形DDLでDROP & CREATE**する。
+`sql/` のDDLを、常に「今のあるべき姿」に保つ。DBへの適用のしかたは、変更の種類で分ける。
 
-| 項目 | 方針 |
+| 変更 | 適用のしかた |
 |------|------|
-| ALTER TABLE | 使用しない |
-| スキーマ変更 | 04_schema.md のDDLを理想形として編集し、丸ごと再作成する |
-| データ保全 | 元テーブルを `_work` サフィックスで退避してからCREATE |
-| IDENTITY値 | 退避データから引き継ぐ（後述） |
+| 列や索引を足すだけ | `migrations/` に差分（`ALTER TABLE ... ADD COLUMN`、`CREATE INDEX`）を書いて適用し、`sql/` も同じ形に直す |
+| それ以外（列の削除、型や制約の変更など） | ALTER は使わず、`sql/` を直して **DROP & CREATE** で作り直す（セクション3） |
 
-**採用理由:**
+DROP & CREATE では、元テーブルを `_work` サフィックスで退避してからCREATEし、IDENTITY値を退避データから引き継ぐ。
+
+**追加だけALTERを認める理由:**
+
+- 既存の列を変えないため、全件を移し替える作り直しより危険が小さい
+- `sql/` を同時に直せば、DDLの実態と設計書は乖離しない
+
+足す列は、NULLを許すか、既定値を持つものに限る。どちらでもない列は、既存の行があると追加できない。
+
+**それ以外をDROP & CREATEにする理由:**
 
 - ALTERの積み重ねはDDLの実態と設計書の乖離を生む
-- 「今のあるべき姿」を04_schema.mdに一元管理し、それをそのまま適用する方が整合性を維持しやすい
+- 「今のあるべき姿」を `sql/` に一元管理し、それをそのまま適用する方が整合性を維持しやすい
 - 個人開発規模ではサービス停止による一括適用が現実的
 
 ## 3. マイグレーション手順
 
 ### 3.1 前提条件
 
-- **サービス停止必須**: `systemctl stop lisanima.service` を実行してから作業する
-- **バックアップ**: `pg_dump lisanima_db > backup_YYYYMMDD.sql` で事前にバックアップを取得する
+- **適用範囲**: 本セクションは、DROP & CREATE で適用する場合の手順を示す
+- **サービス停止必須**: `systemctl stop lisanima.service` を実行してから作業する（停止と再開はなとせが行う）
+- **バックアップ**: 作業の直前に `pg_dump` で控えを取り、ファイルが0バイトでないことを確認する（[32_operation.md](32_operation.md) セクション3.1）
 
 ### 3.2 実行フロー
 
@@ -112,9 +120,9 @@ WHERE tc.constraint_type = 'FOREIGN KEY'
 
 ## 5. ユーティリティプロシージャ
 
-マイグレーションの退避・DROP・CREATE・データ移行を自動化するユーティリティプロシージャを `migrations/` ディレクトリに配置する。
+マイグレーションの退避・DROP・CREATE・データ移行を自動化するユーティリティプロシージャを `sql/` ディレクトリに配置する。
 
-プロシージャの実装は `migrations/` 配下のSQLファイルを参照のこと。
+プロシージャの実装は `sql/cre_func_migration_*.sql` と `sql/cre_proc_migration_*.sql` を参照のこと。
 
 ### 責務
 
@@ -122,7 +130,7 @@ WHERE tc.constraint_type = 'FOREIGN KEY'
 |------|------|
 | 退避 | 対象テーブルを `_work` にリネーム |
 | DROP順序の決定 | pg_constraint からFK依存を解析し、子→親の順でDROP |
-| CREATE | 04_schema.md セクション7のDDLをそのまま実行 |
+| CREATE | `sql/` のDDLをそのまま実行 |
 | データ移行 | `_work` → 新テーブルへINSERT（カラム差異はプロシージャ内で吸収） |
 | IDENTITY引き継ぎ | 各テーブルのシーケンスを `_work` のMAX(id)にリセット |
 
@@ -162,9 +170,10 @@ _work テーブルはロールバック用のセーフティネットとして�
 
 ```
 migrations/
-├── 002_oauth.sql          # OAuth 2.1テーブル追加（適用済み）
-├── xxx_migration_utils.sql # マイグレーションユーティリティプロシージャ（予定）
-└── ...
+├── 002_oauth.sql                    # OAuth 2.1テーブル追加
+├── 003_messages_emotion_unpack.sql  # 感情値の4カラム化（手順書は 003_runbook.md）
+├── 004_messages_compacted_from.sql  # compacted_from 列の追加
+└── 005_oauth_client_id_indexes.sql  # client_id インデックスの追加
 ```
 
 ### 8.2 ファイル命名規則
@@ -177,10 +186,12 @@ migrations/
 
 - 各SQLファイルは**冪等性を意識**する（`IF NOT EXISTS`, `ON CONFLICT DO NOTHING` 等）
 - 適用済みのマイグレーションファイルは削除せず履歴として保持する
-- 04_schema.md のDDLが常にSSOT。migrations/ のSQLは「そこに至るまでの差分記録」
+- `sql/` のDDLが常にSSOT。migrations/ のSQLは「そこに至るまでの差分記録」
 
 ## 9. 既存マイグレーションとの関係
 
-002_oauth.sql は ALTER 方式で作成された過渡的なマイグレーション。DROP & CREATE 方式への移行後は、04_schema.md のDDLが唯一の正とし、002_oauth.sql は適用済み履歴として保持する。
+- 002_oauth.sql は、DROP & CREATE の方針を決める前に適用した、過渡的なマイグレーション
+- 003_messages_emotion_unpack.sql は、DROP & CREATE で適用した
+- 004_messages_compacted_from.sql と 005_oauth_client_id_indexes.sql は、追加だけの変更として、差分で適用した
 
-今後のスキーマ変更では ALTER は使用せず、本ドキュメントの手順に従う。
+いずれも適用済みの履歴として保持する。

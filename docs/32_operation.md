@@ -4,19 +4,11 @@
 
 ## 1. 定型業務
 
-### 1.1 pg_dump バックアップ確認
+### 1.1 バックアップ確認
 
-バックアップはcronで自動実行される前提（初期設定は [31_deployment.md](31_deployment.md) セクション7参照）。手動実行・確認手順:
+定期のバックアップは VPS 側で取る。cron の `pg_dump` は使わない。
 
-```bash
-# バックアップの手動実行
-pg_dump -h localhost -U lisa lisanima_db > ~/backup/lisanima_db_$(date +%Y%m%d).sql
-
-# 最新バックアップの確認
-ls -lt ~/backup/lisanima_db_*.sql | head -5
-```
-
-**確認頻度**: 週1回（バックアップファイルが生成されているか・サイズが妥当か）
+**確認頻度**: 週1回（VPS 側のバックアップが取れているか）
 
 ### 1.2 OAuthトークン掃除
 
@@ -133,10 +125,11 @@ journalctl -u lisanima.service -f
 
 2. バックアップを取得する
    ```bash
-   pg_dump -h localhost -U lisa lisanima_db > ~/backup/lisanima_db_pre_migration_$(date +%Y%m%d).sql
+   pg_dump service=lisanima > ~/backup/lisanima_db_pre_migration_$(date +%Y%m%d).sql
+   ls -l ~/backup/   # 0バイトでないことを確認する
    ```
 
-3. [04_schema.md](04_schema.md) セクション7のDDLを理想形に編集する
+3. `sql/` のDDLを理想形に編集する
 
 4. マイグレーションユーティリティを実行する（退避 → DROP → CREATE → データ移行）
    - 手順の詳細は [05_schema_migration.md](05_schema_migration.md) セクション3を参照
@@ -256,10 +249,14 @@ fail2ban設定の詳細: [06_security.md](06_security.md) セクション10
 
 ## 3. バックアップ/リストア
 
-### 3.1 バックアップ手順（pg_dump）
+### 3.1 手動の控えの取り方（pg_dump）
+
+スキーマ変更など、DBに手を入れる直前に取る。
 
 ```bash
-pg_dump -h localhost -U lisa lisanima_db > ~/backup/lisanima_db_$(date +%Y%m%d).sql
+mkdir -p ~/backup
+pg_dump service=lisanima > ~/backup/lisanima_db_$(date +%Y%m%d).sql
+ls -l ~/backup/   # 0バイトでないことを確認する
 ```
 
 - 出力形式: プレーンSQL（可読性重視）
@@ -298,17 +295,12 @@ pg_dump -h localhost -U lisa lisanima_db > ~/backup/lisanima_db_$(date +%Y%m%d).
    sudo systemctl start lisanima.service
    ```
 
-### 3.3 バックアップの保管場所・ローテーション方針
+### 3.3 バックアップの保管場所
 
-| 項目 | 方針 |
-|------|------|
-| 保管場所 | `~/backup/` |
-| ファイル名 | `lisanima_db_YYYYMMDD.sql` |
-| 保持期間 | 直近30日分 |
-| ローテーション | 30日超のファイルを手動削除、またはcronで自動削除 |
-| 外部バックアップ | 必要に応じてオブジェクトストレージ等に転送（現時点では未実施） |
-
-crontabの初期設定は [31_deployment.md](31_deployment.md) セクション7を参照。
+| 種類 | 保管場所 | 保持期間 |
+|------|------|------|
+| 定期 | VPS 側 | VPS 側の設定に従う |
+| 手動の控え（`lisanima_db_*.sql`） | `~/backup/` | 作業の結果を確認した後、手動で削除 |
 
 ## 4. 監視項目一覧
 
@@ -323,6 +315,6 @@ crontabの初期設定は [31_deployment.md](31_deployment.md) セクション7�
 | 7 | journalエラーログ | `journalctl -u lisanima.service -p err --since "1 day ago"` | ERRORログが出力されている |
 | 8 | PIN認証失敗 | `journalctl -u lisanima.service -g "PIN authentication failed"` | 短時間に大量の失敗（攻撃の兆候） |
 | 9 | fail2ban状態 | `sudo fail2ban-client status lisanima-pin` | 意図しないIPがBANされている |
-| 10 | バックアップ | `ls -lt ~/backup/lisanima_db_*.sql \| head -1` | 直近のバックアップが存在しない |
+| 10 | バックアップ | VPS 側のバックアップの取得日時 | 直近のバックアップが存在しない |
 | 11 | DB接続 | `psql -h localhost -U lisa -d lisanima_db -c 'SELECT 1'` | 接続エラー |
 | 12 | OAuthトークン蓄積 | `psql -d lisanima_db -c "SELECT COUNT(*) FROM t_oauth_access_token WHERE expires_at < NOW()"` | 期限切れトークンが大量に残存 |

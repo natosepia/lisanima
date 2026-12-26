@@ -132,7 +132,7 @@ sudo scripts/audit.sh --quiet
 0 5 * * * /home/natosepia/project/lisanima/scripts/audit.sh --quiet 2>&1
 ```
 
-crontab の初期設定手順は [31_deployment.md](31_deployment.md) セクション7を参照。
+`scripts/audit.sh` は sudo 権限が要るため、root の crontab（`sudo crontab -e`）に登録する。
 
 ### 4.3 ログ出力先
 

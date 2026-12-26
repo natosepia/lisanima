@@ -46,7 +46,7 @@ CREATE EXTENSION IF NOT EXISTS pg_trgm;
 
 ### 2.4 DDL適用
 
-[04_schema.md](04_schema.md) セクション7のDDLを適用する。
+`sql/` のDDLを適用する（一覧は [04_schema.md](04_schema.md) セクション7）。
 
 ```bash
 sudo -u postgres psql -d lisanima_db -f /path/to/lisanima/sql/ddl.sql
@@ -363,7 +363,7 @@ sudo systemctl reload nginx
 - 3/26 auth specの制約により、OAuthエンドポイント（`/authorize`, `/token`, `/register`）はルートドメインに配置が必要（[07_oauth.md](07_oauth.md) セクション8参照）
 - `add_header` はlocationブロック内で1つでも指定すると、serverブロックの `add_header` が継承されなくなる。PIN画面のlocationでは全ヘッダを再指定すること
 
-## 7. バックアップ・cron 初期設定
+## 7. ログ・バックアップの初期設定
 
 ### 7.1 ログディレクトリの作成
 
@@ -377,29 +377,19 @@ sudo chown <user>:<user> /var/log/lisanima
 - `<user>` は lisanima 実行ユーザーに置き換える
 - logrotate設定は [33_audit.md](33_audit.md) セクション4.4を参照
 
-### 7.2 バックアップディレクトリの作成
+### 7.2 手動の控えを置くディレクトリの作成
+
+スキーマ変更など、DBに手を入れる直前に取る控えの置き場所。
 
 ```bash
 mkdir -p ~/backup
 ```
 
-### 7.3 crontab 登録
+### 7.3 定期バックアップ
 
-```bash
-crontab -e
-```
+定期のバックアップは VPS 側で取る。cron に `pg_dump` は登録しない。
 
-以下を追記する:
-
-```
-# 毎日AM3:00にlisanima_dbバックアップ取得
-0 3 * * * pg_dump -h localhost -U lisa lisanima_db > ~/backup/lisanima_db_$(date +\%Y\%m\%d).sql
-
-# 毎週日曜AM4:00に30日超のバックアップを削除
-0 4 * * 0 find ~/backup -name "lisanima_db_*.sql" -mtime +30 -delete
-```
-
-運用時のバックアップ確認・リストア手順は [32_operation.md](32_operation.md) を参照。
+控えの取り方とリストア手順は [32_operation.md](32_operation.md) セクション3を参照。
 
 ## 8. Claude Code 側の設定
 
